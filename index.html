@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>הכנה לפגישה – תיק פנסיוני</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◐</span>
+      <div>
+        <div class="brand-title">הכנה לפגישה</div>
+        <div class="brand-sub">תמונת מצב פנסיונית · עובד מקומית במחשב שלך</div>
+      </div>
+    </div>
+    <input id="caseName" class="case-name" placeholder="שם התיק / המשפחה" aria-label="שם התיק">
+    <div class="actions">
+      <button class="btn" id="btnOpenCase" title="פתיחת תיק שנשמר">פתח תיק</button>
+      <button class="btn" id="btnSaveCase" title="שמירת התיק כקובץ במחשב">שמור תיק</button>
+      <button class="btn" id="btnExcel">ייצוא Excel</button>
+      <button class="btn primary" id="btnPdf">הפקת PDF</button>
+    </div>
+  </header>
+
+  <nav class="tabs no-print" role="tablist">
+    <button role="tab" data-tab="intake" class="active">1 · קבצים והשלמות <span class="pill" id="qCount"></span></button>
+    <button role="tab" data-tab="current">2 · תמונת מצב</button>
+    <button role="tab" data-tab="proposal">3 · ההצעה שלי</button>
+    <button role="tab" data-tab="compare">4 · קיים מול מוצע</button>
+    <button role="tab" data-tab="sources">5 · מקורות ונתונים גולמיים</button>
+  </nav>
+
+  <main>
+    <!-- 1. קליטה -->
+    <section id="tab-intake" class="tab active">
+      <div class="grid two">
+        <div class="card">
+          <h2>קבצי מסלקה</h2>
+          <label class="drop" id="drop">
+            <input type="file" id="fileInput" multiple accept=".xml,.zip">
+            <span class="drop-icon">⇪</span>
+            <span><b>גרור לכאן קבצי XML או ZIP</b> מהמסלקה הפנסיונית, או לחץ לבחירה</span>
+            <span class="muted small">אפשר להעלות קבצים של כמה בני משפחה יחד. הקבצים נקראים בדפדפן בלבד ולא נשלחים לשום מקום.</span>
+          </label>
+          <div id="fileList"></div>
+          <div id="govStatus" class="muted small"></div>
+        </div>
+        <div class="card">
+          <h2>בני המשפחה בתיק</h2>
+          <p class="muted small">זוהו לפי תעודת הזהות בקבצים. אפשר לתת שם ותפקיד שיוצגו ללקוח.</p>
+          <div id="members"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row-between">
+          <h2>שאלות להשלמה</h2>
+          <label class="small"><input type="checkbox" id="showNotes" checked> הצג גם הערות ובדיקות</label>
+        </div>
+        <p class="muted small">המערכת לא משלימה נתונים מהראש. כל מה שלא נמצא בקובץ או במקור הרשמי מופיע כאן, ומה שתזין יסומן "ידני".</p>
+        <div id="questions"></div>
+      </div>
+    </section>
+
+    <!-- 2. תמונת מצב -->
+    <section id="tab-current" class="tab">
+      <div class="scope no-print" data-scope-for="current"></div>
+      <div id="currentView"></div>
+    </section>
+
+    <!-- 3. הצעה -->
+    <section id="tab-proposal" class="tab">
+      <div class="card">
+        <h2>ההצעה שלי</h2>
+        <p class="muted small">לכל מוצר: להשאיר, להחליף מסלול באותו גוף, או לנייד לגוף אחר. מסלולי היעד נבחרים מהמאגר הרשמי, ודמי הניהול המוצעים מוזנים על ידך.</p>
+        <div id="proposalList"></div>
+        <button class="btn" id="btnAddProduct">+ הוספת מוצר חדש</button>
+      </div>
+    </section>
+
+    <!-- 4. השוואה -->
+    <section id="tab-compare" class="tab">
+      <div class="scope no-print" data-scope-for="compare"></div>
+      <div id="compareView"></div>
+    </section>
+
+    <!-- 5. מקורות -->
+    <section id="tab-sources" class="tab">
+      <div id="sourcesView"></div>
+    </section>
+  </main>
+
+  <!-- תצוגת הדפסה / PDF -->
+  <div id="printView" class="print-only"></div>
+
+  <!-- חיפוש מסלול במקור הרשמי -->
+  <dialog id="searchDlg">
+    <form method="dialog" class="dlg">
+      <div class="row-between"><h3 id="searchTitle">חיפוש מסלול במאגר הרשמי</h3><button class="btn ghost" value="cancel">✕</button></div>
+      <div class="row">
+        <input id="searchText" placeholder="שם קופה / מסלול או מספר מסלול" autofocus>
+        <select id="searchDs">
+          <option value="">כל המאגרים</option>
+          <option value="gemel">גמל-נט (גמל, השתלמות, גמל להשקעה)</option>
+          <option value="pensia">פנסיה-נט</option>
+          <option value="bituach">ביטוח-נט (ביטוח מנהלים, פוליסות)</option>
+        </select>
+        <button class="btn primary" id="searchGo" type="button">חפש</button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </form>
+  </dialog>
+
+  <input type="file" id="caseInput" accept=".json" hidden>
+  <div id="tooltip" role="tooltip"></div>
+  <div id="toast"></div>
+
+  <script src="assets/js/vendor/jszip.min.js"></script>
+  <script src="assets/js/vendor/exceljs.min.js"></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/parser.js"></script>
+  <script src="assets/js/gov.js"></script>
+  <script src="assets/js/model.js"></script>
+  <script src="assets/js/charts.js"></script>
+  <script src="assets/js/export.js"></script>
+  <script src="assets/js/ui.js"></script>
+</body>
+</html>

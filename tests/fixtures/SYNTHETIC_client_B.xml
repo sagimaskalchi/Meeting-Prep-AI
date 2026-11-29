@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- קובץ סינתטי לבדיקות בלבד (בן/בת זוג). פרטים בדויים. -->
+<Mimshak>
+  <KoteretKovetz><TAARICH-BITZUA>20261031</TAARICH-BITZUA></KoteretKovetz>
+  <YeshutYatzran>
+    <KOD-MEZAHE-YATZRAN>513173393</KOD-MEZAHE-YATZRAN>
+    <SHEM-YATZRAN>כלל פנסיה וגמל בע"מ</SHEM-YATZRAN>
+    <Mutzarim>
+      <Mutzar>
+        <NetuneiMutzar>
+          <SUG-MUTZAR>4</SUG-MUTZAR>
+          <YeshutLakoach><MISPAR-ZIHUY-LAKOACH>000000026</MISPAR-ZIHUY-LAKOACH><SHEM-PRATI>יואב</SHEM-PRATI><SHEM-MISHPACHA>בדיקה</SHEM-MISHPACHA></YeshutLakoach>
+        </NetuneiMutzar>
+        <HeshbonotOPolisot>
+          <HeshbonOPolisa>
+            <MISPAR-POLISA-O-HESHBON>H-3003</MISPAR-POLISA-O-HESHBON>
+            <SHEUR-DMEI-NIHUL-TZVIRA>0.70</SHEUR-DMEI-NIHUL-TZVIRA>
+            <SHEUR-DMEI-NIHUL-HAFKADA>0</SHEUR-DMEI-NIHUL-HAFKADA>
+            <SCHUM-HAFKADA-CHODSHI>1500</SCHUM-HAFKADA-CHODSHI>
+            <BlockItrot><Yitrot><PerutYitrot><TOTAL-CHISACHON-MTZBR>210000</TOTAL-CHISACHON-MTZBR></PerutYitrot></Yitrot></BlockItrot>
+            <PerutMasluleiHashkaa>
+              <KOD-MASLUL-HASHKAA>13342</KOD-MASLUL-HASHKAA>
+              <SHEM-MASLUL-HASHKAA>כלל השתלמות עוקב מדד s&amp;p 500</SHEM-MASLUL-HASHKAA>
+              <SCHUM-TZVIRA-BAMASLUL>205000</SCHUM-TZVIRA-BAMASLUL>
+            </PerutMasluleiHashkaa>
+          </HeshbonOPolisa>
+        </HeshbonotOPolisot>
+      </Mutzar>
+    </Mutzarim>
+  </YeshutYatzran>
+</Mimshak>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- קובץ סינתטי לבדיקות בלבד. פרטים בדויים. המבנה מבוסס על הממשק האחיד וטרם אומת מול קובץ אמיתי. -->
+<Mimshak>
+  <KoteretKovetz>
+    <SUG-MIMSHAK>4</SUG-MIMSHAK>
+    <TAARICH-BITZUA>20261031</TAARICH-BITZUA>
+    <SHEM-SHOLEACH>מסלקה - בדיקה</SHEM-SHOLEACH>
+  </KoteretKovetz>
+  <YeshutYatzran>
+    <KOD-MEZAHE-YATZRAN>512065202</KOD-MEZAHE-YATZRAN>
+    <SHEM-YATZRAN>מיטב גמל ופנסיה בע"מ</SHEM-YATZRAN>
+    <Mutzarim>
+      <Mutzar>
+        <NetuneiMutzar>
+          <SUG-MUTZAR>2</SUG-MUTZAR>
+          <YeshutLakoach>
+            <MISPAR-ZIHUY-LAKOACH>000000018</MISPAR-ZIHUY-LAKOACH>
+            <SHEM-PRATI>דנה</SHEM-PRATI>
+            <SHEM-MISHPACHA>בדיקה</SHEM-MISHPACHA>
+            <TAARICH-LEDA>19800101</TAARICH-LEDA>
+          </YeshutLakoach>
+        </NetuneiMutzar>
+        <HeshbonotOPolisot>
+          <HeshbonOPolisa>
+            <MISPAR-POLISA-O-HESHBON>P-1001</MISPAR-POLISA-O-HESHBON>
+            <SHEM-TOCHNIT>מיטב פנסיה מקיפה</SHEM-TOCHNIT>
+            <TAARICH-HITZTARFUT-MUTZAR>20100301</TAARICH-HITZTARFUT-MUTZAR>
+            <TAARICH-ERECH-TZVIROT>20261031</TAARICH-ERECH-TZVIROT>
+            <SHEUR-DMEI-NIHUL-TZVIRA>0.22</SHEUR-DMEI-NIHUL-TZVIRA>
+            <SHEUR-DMEI-NIHUL-HAFKADA>1.50</SHEUR-DMEI-NIHUL-HAFKADA>
+            <SCHUM-HAFKADA-CHODSHI>2400</SCHUM-HAFKADA-CHODSHI>
+            <BlockItrot><Yitrot><PerutYitrot><TOTAL-CHISACHON-MTZBR>420000</TOTAL-CHISACHON-MTZBR></PerutYitrot></Yitrot></BlockItrot>
+            <PerutMasluleiHashkaa>
+              <KOD-MASLUL-HASHKAA>1589</KOD-MASLUL-HASHKAA>
+              <SHEM-MASLUL-HASHKAA>מיטב פנסיה מקיפה עוקב מדדי מניות</SHEM-MASLUL-HASHKAA>
+              <SCHUM-TZVIRA-BAMASLUL>420000</SCHUM-TZVIRA-BAMASLUL>
+            </PerutMasluleiHashkaa>
+          </HeshbonOPolisa>
+        </HeshbonotOPolisot>
+      </Mutzar>
+      <Mutzar>
+        <NetuneiMutzar>
+          <SUG-MUTZAR>3</SUG-MUTZAR>
+          <YeshutLakoach><MISPAR-ZIHUY-LAKOACH>000000018</MISPAR-ZIHUY-LAKOACH><SHEM-PRATI>דנה</SHEM-PRATI><SHEM-MISHPACHA>בדיקה</SHEM-MISHPACHA></YeshutLakoach>
+        </NetuneiMutzar>
+        <HeshbonotOPolisot>
+          <HeshbonOPolisa>
+            <MISPAR-POLISA-O-HESHBON>G-2002</MISPAR-POLISA-O-HESHBON>
+            <SHEM-TOCHNIT>מיטב גמל</SHEM-TOCHNIT>
+            <SHEUR-DMEI-NIHUL-TZVIRA>0.65</SHEUR-DMEI-NIHUL-TZVIRA>
+            <PerutMasluleiHashkaa>
+              <KOD-MASLUL-HASHKAA>103</KOD-MASLUL-HASHKAA>
+              <SHEM-MASLUL-HASHKAA>מיטב גמל לבני 50 עד 60</SHEM-MASLUL-HASHKAA>
+              <SCHUM-TZVIRA-BAMASLUL>150000</SCHUM-TZVIRA-BAMASLUL>
+            </PerutMasluleiHashkaa>
+            <PerutMasluleiHashkaa>
+              <KOD-MASLUL-HASHKAA>99999</KOD-MASLUL-HASHKAA>
+              <SHEM-MASLUL-HASHKAA>מסלול שלא קיים במאגר</SHEM-MASLUL-HASHKAA>
+              <SCHUM-TZVIRA-BAMASLUL>30000</SCHUM-TZVIRA-BAMASLUL>
+            </PerutMasluleiHashkaa>
+          </HeshbonOPolisa>
+        </HeshbonotOPolisot>
+      </Mutzar>
+    </Mutzarim>
+  </YeshutYatzran>
+</Mimshak>
