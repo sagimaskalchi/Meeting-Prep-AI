@@ -133,15 +133,13 @@
 
   function parseAccount(acc, fileName, idx, header) {
     const cx = C();
-    const stop = cx.trackNode; // שדות חשבון - לא לקחת מתוך רמת מסלול
+    const stop = cx.trackNode;
     const issues = [];
     const producerEl = ancestor(acc, cx.producerNode);
     const productEl = ancestor(acc, cx.productNode);
-
     const f = (names, el = acc, s = stop) => pickText(el, names, s);
 
-    // לקוח: קודם בתוך מוצר, אחר כך בתוך החשבון
-    const clientEl = (productEl && findAll(productEl, cx.clientNode)[0]) || findAll(acc, cx.clientNode)[0] || null;
+    const clientEl = (productEl && findAll(productEl, cx.clientNode)[0]) || null;
     const cf = (names) => (clientEl ? pickText(clientEl, names) : null);
 
     const p = {
@@ -154,60 +152,127 @@
       birthDate: cf(cx.client.birthDate),
       producerId: producerEl ? f(cx.producer.id, producerEl, cx.productNode) : null,
       producerName: producerEl ? f(cx.producer.name, producerEl, cx.productNode) : null,
-      typeCode: productEl ? f(cx.product.typeCode, productEl, cx.accountNode) : f(cx.product.typeCode),
-      accountNumber: f(cx.account.number),
+      typeCode: productEl ? f(cx.product.typeCode, productEl, cx.accountNode) : null,
+      accountNumber: f(cx.account.number, acc, stop.concat(['Kisuim'])),
       planName: f(cx.account.planName),
       status: f(cx.account.status),
       joinDate: f(cx.account.joinDate),
       valueDate: f(cx.account.valueDate),
-      feeBalance: numField(f(cx.account.feeOnBalance), 'שיעור דמי ניהול מצבירה', issues, [0, 3]),
-      feeDeposit: numField(f(cx.account.feeOnDeposit), 'שיעור דמי ניהול מהפקדה', issues, [0, 7]),
+      ytdReturn: numField(f(cx.account.ytdReturn), 'תשואה נטו', issues, [-100, 200]),
       monthlyDeposit: numField(f(cx.account.monthlyDeposit), 'הפקדה חודשית', issues, [0, 1e6]),
-      tracks: [],
-      balance: null,
-      issues
+      tracks: [], balance: null, feeBalance: null, feeDeposit: null,
+      balanceByKind: {}, projection: null, issues
     };
-    if (p.joinDate) p.joinDate.v = fmtDate(p.joinDate.v);
-    if (p.valueDate) p.valueDate.v = fmtDate(p.valueDate.v);
-    if (p.birthDate) p.birthDate.v = fmtDate(p.birthDate.v);
+    for (const k of ['joinDate', 'valueDate', 'birthDate']) if (p[k]) p[k].v = fmtDate(p[k].v);
+    // ת"ז מופיעה בחלק מהקבצים מרופדת באפסים ל-16 ספרות ובאחרים ל-9 - מנרמלים ל-9
+    if (p.clientId && /^\d+$/.test(p.clientId.v)) {
+      const sig = p.clientId.v.replace(/^0+/, '');
+      if (sig.length <= 9) p.clientId.v = sig.padStart(9, '0');
+    }
+    if (p.status && MP.config.statusCodes[p.status.v]) p.statusLabel = MP.config.statusCodes[p.status.v];
 
-    // ---- מסלולים ----
+    // ---- יתרות: שורות PerutYitrot של תאריך הערך האחרון ----
+    const B = cx.balances;
+    const groups = findAll(acc, B.groupNode).map((g) => ({ el: g, date: (pickText(g, B.groupDate) || {}).v || '' }));
+    groups.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (groups.length) {
+      const latest = groups[0];
+      const rows = findAll(latest.el, B.rowNode);
+      let sum = 0, any = false;
+      for (const r of rows) {
+        const amt = numField(pickText(r, B.amount), 'יתרה', issues, [-1e9, 1e10]);
+        if (!amt) continue;
+        any = true; sum += amt.v;
+        const kc = (pickText(r, B.kindCode) || {}).v || '?';
+        p.balanceByKind[kc] = (p.balanceByKind[kc] || 0) + amt.v;
+      }
+      if (any) p.balance = { v: round2(sum), src: 'file', path: `סכום ${B.amount[0]} (${rows.length} רכיבים, נכון ל-${fmtDate(latest.date)})` };
+      if (groups.length > 1) issues.push({ level: 'info', msg: `בקובץ ${groups.length} תאריכי יתרה. נלקח העדכני (${fmtDate(latest.date)}).` });
+    }
+
+    // ---- מסלולים: מקובצים לפי קוד מסלול (המסלול חוזר לכל רכיב הפרשה) ----
+    const byCode = new Map();
     for (const t of findAll(acc, cx.trackNode)) {
       const code = pickText(t, cx.track.code);
+      const key = code ? code.v : 'ללא-קוד-' + byCode.size;
       const name = pickText(t, cx.track.name);
       const bal = numField(pickText(t, cx.track.balance), 'צבירה במסלול', issues, [-1e9, 1e10]);
-      p.tracks.push({ code, name, balance: bal });
-    }
-
-    // ---- צבירה כוללת: התאמה בין סכום מסלולים לסך הצבירה בקובץ ----
-    const totals = findAll(acc, cx.account.totalBalance, stop).map(textOf).filter((x) => x !== null);
-    const distinctTotals = [...new Set(totals.map(parseNum))].filter((x) => !Number.isNaN(x));
-    const trackSum = p.tracks.length && p.tracks.every((t) => t.balance && Number.isFinite(t.balance.v))
-      ? p.tracks.reduce((s, t) => s + t.balance.v, 0) : null;
-
-    if (distinctTotals.length === 1) {
-      p.balance = { v: distinctTotals[0], src: 'file', path: cx.account.totalBalance.find((n) => findAll(acc, [n], stop).length) };
-      if (trackSum !== null && Math.abs(trackSum - distinctTotals[0]) > 1) {
-        issues.push({ level: 'warn', field: 'balance', msg: `סך הצבירה בקובץ (${fmtILS(distinctTotals[0])}) שונה מסכום המסלולים (${fmtILS(trackSum)}). נא לאמת.` });
+      const fb = numField(pickText(t, cx.fees.trackBalance), 'דמי ניהול מצבירה במסלול', issues, [0, 3]);
+      const fd = numField(pickText(t, cx.fees.trackDeposit), 'דמי ניהול מהפקדה במסלול', issues, [0, 7]);
+      if (!byCode.has(key)) {
+        byCode.set(key, { code, name, fundId: fundIdFrom(code), balance: bal ? { v: 0, src: 'file', path: cx.track.balance[0] + ' (סכום רכיבים)' } : null, parts: 0, feeBalance: fb, feeDeposit: fd });
       }
-    } else if (distinctTotals.length > 1 && trackSum !== null) {
-      p.balance = { v: trackSum, src: 'calc', path: 'סכום צבירות המסלולים' };
-      issues.push({ level: 'warn', field: 'balance', msg: `בקובץ מופיעים ${distinctTotals.length} ערכי צבירה שונים. נלקח סכום המסלולים (${fmtILS(trackSum)}). נא לאמת.` });
-    } else if (trackSum !== null) {
-      p.balance = { v: trackSum, src: 'calc', path: 'סכום צבירות המסלולים' };
-    } else {
-      issues.push({ level: 'ask', field: 'balance', msg: 'לא נמצאה צבירה חד-משמעית בקובץ. נא להזין את סך הצבירה.' });
+      const tr = byCode.get(key);
+      tr.parts++;
+      if (bal) { tr.balance = tr.balance || { v: 0, src: 'file', path: cx.track.balance[0] }; tr.balance.v = round2(tr.balance.v + bal.v); }
+      if (fb && tr.feeBalance && fb.v !== tr.feeBalance.v) issues.push({ level: 'warn', msg: `במסלול ${name ? name.v : ''} מופיעים שיעורי דמי ניהול שונים לרכיבים שונים (${tr.feeBalance.v}% / ${fb.v}%).` });
+    }
+    p.tracks = [...byCode.values()];
+
+    const trackSum = p.tracks.length && p.tracks.every((t) => t.balance) ? round2(p.tracks.reduce((s, t) => s + t.balance.v, 0)) : null;
+    if (p.balance && trackSum !== null && Math.abs(trackSum - p.balance.v) > 1) {
+      issues.push({ level: 'warn', field: 'balance', msg: `סך היתרות בקובץ (${fmtILS(p.balance.v)}) שונה מסכום המסלולים (${fmtILS(trackSum)}). נא לאמת.` });
+    }
+    if (!p.balance && trackSum !== null) p.balance = { v: trackSum, src: 'calc', path: 'סכום צבירות המסלולים' };
+
+    // ---- דמי ניהול ----
+    const F = cx.fees;
+    const rates = { [F.kindBalance]: [], [F.kindDeposit]: [] };
+    for (const d of findAll(acc, F.structureNode)) {
+      const kind = (pickText(d, F.kind) || {}).v;
+      const r = numField(pickText(d, F.rate), 'שיעור דמי ניהול', issues, [0, 7]);
+      if (r && rates[kind]) rates[kind].push(r.v);
+    }
+    const resolveFee = (kind, trackKey, label) => {
+      const distinct = [...new Set(rates[kind])];
+      if (distinct.length === 1) return { v: distinct[0], src: 'file', path: `${F.rate[0]} (SUG-HOTZAA=${kind})` };
+      const withFee = p.tracks.filter((t) => t[trackKey] && t.balance);
+      if (withFee.length && withFee.length === p.tracks.length) {
+        const w = withFee.reduce((s, t) => s + t.balance.v, 0);
+        const v = w ? withFee.reduce((s, t) => s + t.balance.v * t[trackKey].v, 0) / w : withFee[0][trackKey].v;
+        if (distinct.length > 1) issues.push({ level: 'info', msg: `${label}: כמה שיעורים בהסכם (${distinct.join(' / ')}%). חושב ממוצע לפי צבירת המסלולים.` });
+        return { v: round2(v), src: withFee.length > 1 ? 'calc' : 'file', path: withFee.length > 1 ? `ממוצע ${F[trackKey === 'feeBalance' ? 'trackBalance' : 'trackDeposit'][0]} משוקלל` : F[trackKey === 'feeBalance' ? 'trackBalance' : 'trackDeposit'][0] };
+      }
+      if (distinct.length > 1) issues.push({ level: 'warn', field: trackKey, msg: `${label}: בקובץ כמה שיעורים שונים (${distinct.join(' / ')}%) ולא ניתן לקבוע שיעור אחד.` });
+      return null;
+    };
+    p.feeBalance = resolveFee(F.kindBalance, 'feeBalance', 'דמי ניהול מצבירה');
+    p.feeDeposit = resolveFee(F.kindDeposit, 'feeDeposit', 'דמי ניהול מהפקדה');
+    // בקרה: שיעור חודשי בפועל × 12 מול השיעור בהסכם
+    const mNode = findAll(acc, F.monthlyActualNode)[0];
+    const mRate = mNode ? numField(pickText(mNode, F.monthlyActualBalance), 'דמי ניהול חודשיים בפועל', issues, [0, 1]) : null;
+    if (mRate) {
+      p.feeBalanceActualAnnual = round2(mRate.v * 12);
+      if (p.feeBalance && Math.abs(p.feeBalanceActualAnnual - p.feeBalance.v) > 0.06) {
+        issues.push({ level: 'warn', msg: `דמי ניהול בפועל בחודש הדיווח (${mRate.v}% × 12 = ${p.feeBalanceActualAnnual}%) שונים מהשיעור בהסכם (${p.feeBalance.v}%). כדאי לבדוק.` });
+      }
+      if (!p.feeBalance) issues.push({ level: 'info', msg: `שיעור דמי ניהול בהסכם לא נמצא. בפועל בחודש הדיווח: ${mRate.v}% חודשי (≈${p.feeBalanceActualAnnual}% שנתי). לא נלקח אוטומטית.` });
     }
 
-    if (!p.tracks.length) issues.push({ level: 'ask', field: 'tracks', msg: 'לא נמצא מסלול השקעה בקובץ. נא לקשר מסלול ממאגר הנתונים הרשמי.' });
+    // ---- תחזית לגיל פרישה (מהיצרן) ----
+    const P = cx.projection;
+    const pr = findAll(acc, P.node)[0];
+    if (pr) {
+      let pension = null;
+      for (const k of findAll(pr, P.kupaNode)) {
+        if ((pickText(k, P.kupaType) || {}).v !== '1') continue;
+        const m = numField(pickText(k, P.monthlyPension), 'קצבה צפויה', issues, [0, 1e6]);
+        if (m) pension = (pension || 0) + m.v;
+      }
+      const age = numField(pickText(pr, P.age), 'גיל פרישה', issues, [40, 80]);
+      const ret = numField(pickText(pr, P.assumedReturn), 'תשואה מונחת', issues, [0, 20]);
+      p.projection = { monthlyPension: pension, age: age ? age.v : null, assumedReturn: ret ? ret.v : null };
+    }
+
+    if (p.balance === null) issues.push({ level: 'ask', field: 'balance', msg: 'לא נמצאה צבירה בקובץ.' });
+    if (!p.tracks.length) issues.push({ level: 'ask', field: 'tracks', msg: 'לא נמצא מסלול השקעה בקובץ.' });
     if (!p.producerName) issues.push({ level: 'ask', field: 'producerName', msg: 'שם הגוף המנהל לא נמצא בקובץ.' });
-    if (!p.feeBalance) issues.push({ level: 'ask', field: 'feeBalance', msg: 'דמי ניהול מצבירה לא נמצאו בקובץ.' });
-    if (!p.feeDeposit) issues.push({ level: 'ask', field: 'feeDeposit', msg: 'דמי ניהול מהפקדה לא נמצאו בקובץ.' });
     for (const k of ['clientId', 'producerName', 'accountNumber', 'typeCode']) {
-      if (p[k] && p[k].conflict) issues.push({ level: 'warn', field: k, msg: `נמצאו כמה ערכים שונים לשדה ${p[k].path}: ${p[k].conflict.join(' / ')}` });
+      if (p[k] && p[k].conflict) issues.push({ level: 'warn', field: k, msg: `נמצאו כמה ערכים שונים לשדה ${p[k].path}.` });
     }
+    // מוצר לא פעיל (מאומת: STATUS=2) - אין הפקדות שוטפות
+    if (!p.monthlyDeposit && p.statusLabel === 'לא פעיל') p.monthlyDeposit = { v: 0, src: 'calc', path: 'מוצר לא פעיל (STATUS-POLISA-O-CHESHBON=2)' };
 
-    // כל השדות הגולמיים של החשבון - לתצוגת "נתונים גולמיים"
     p.raw = [];
     for (const d of walk(acc)) {
       if (d.children.length === 0) {
@@ -217,6 +282,15 @@
     }
     return p;
   }
+
+  function fundIdFrom(code) {
+    if (!code || !/^\d+$/.test(code.v)) return null;
+    const n = C().fundIdDigits;
+    const id = code.v.length > n ? Number(code.v.slice(-n)) : Number(code.v);
+    if (!id) return null;
+    return { v: id, src: 'file', path: code.v.length > n ? `${n} הספרות האחרונות של ${code.path}` : code.path };
+  }
+  const round2 = (x) => Math.round(x * 100) / 100;
 
   function numField(field, label, issues, range) {
     if (!field) return null;

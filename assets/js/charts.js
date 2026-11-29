@@ -11,7 +11,7 @@
   const SLOTS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   const TYPE_COLOR = {
     'קרן פנסיה': SLOTS[0], 'קופת גמל': SLOTS[1], 'קרן השתלמות': SLOTS[2], 'גמל להשקעה': SLOTS[3],
-    'ביטוח מנהלים': SLOTS[4], 'פוליסת חיסכון': SLOTS[5], 'אחר': SLOTS[6], 'לא ידוע': 'var(--neutral)'
+    'ביטוח מנהלים': SLOTS[4], 'פוליסת חיסכון': SLOTS[5], 'פוליסת חיסכון טהור': SLOTS[6], 'אחר': 'var(--neutral)', 'לא ידוע': 'var(--neutral)'
   };
   const entityColors = new Map();
   function colorForEntity(key) {

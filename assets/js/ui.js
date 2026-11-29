@@ -116,11 +116,13 @@
     switch (q.kind) {
       case 'number': return `<input type="number" step="any" id="qn${i}"> <button class="btn small primary" data-act="setNum" data-field="${q.field}" ${d}>שמור</button>`;
       case 'type': return `<select id="qt${i}">${Object.entries(MP.config.productTypes).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
-        ${S.products.find((p) => p.uid === q.uid).typeCode ? `<label class="small"><input type="checkbox" id="qr${i}" checked> לזכור לקוד הזה</label>` : ''}
+        ${S.products.find((p) => p.uid === q.uid).typeCode ? `<label class="small"><input type="checkbox" id="qr${i}"> לזכור לכל מוצר עם קוד ${esc(S.products.find((p) => p.uid === q.uid).typeCode.v)}</label>` : ''}
         <button class="btn small primary" data-act="setType" ${d}>שמור</button>`;
       case 'payout': return `<select id="qp${i}" data-act="payoutSel" data-i="${i}"><option value="capital">הוני</option><option value="annuity">קצבתי</option><option value="mixed">משולב</option></select>
         <input type="number" step="any" id="qc${i}" placeholder="סכום הוני ₪" style="display:none">
         <button class="btn small primary" data-act="setPayout" ${d}>שמור</button>`;
+      case 'itraCode': return `<select id="qk${i}"><option value="capital">הוני</option><option value="annuity">קצבתי</option></select>
+        <button class="btn small primary" data-act="setItra" data-code="${esc(q.code)}" ${d}>שמור לקוד ${esc(q.code)}</button>`;
       case 'member': return `<select id="qm${i}">${Object.keys(S.members).map((id) => `<option value="${esc(id)}">${esc(M.memberLabel(id))}</option>`).join('')}</select>
         <button class="btn small primary" data-act="setMember" ${d}>שייך</button>`;
       case 'confirmTrack': return `<button class="btn small primary" data-act="confirmTrack" data-idx="${q.idx}" ${d}>מאשר</button><button class="btn small" data-act="linkTrack" data-idx="${q.idx}" ${d}>לא נכון - חיפוש</button>`;
@@ -159,6 +161,7 @@
         ${kpi('הוני', ils(a.capital), a.total ? pct(a.capital / a.total * 100, 0) + ' מהצבירה' : '')}
         ${kpi('קצבתי', ils(a.annuity), a.total ? pct(a.annuity / a.total * 100, 0) + ' מהצבירה' : '')}
         ${a.unknownPayout ? kpi('לא מסווג הוני/קצבתי', ils(a.unknownPayout), '<span class="missing">דורש השלמה</span>') : ''}
+        ${a.monthlyPension !== null ? kpi('קצבה חודשית צפויה בפרישה', ils(a.monthlyPension), 'תחזית היצרנים מקובצי המסלקה' + projNote(prods)) : ''}
         ${kpi('דמי ניהול ממוצעים מצבירה', fee(a.avgFeeBalance), a.feeCoverage < 0.995 ? `על ${pct(a.feeCoverage * 100, 0)} מהצבירה` : 'משוקלל לפי צבירה')}
         ${kpi('עלות דמי ניהול שנתית', ils(a.annualBalanceFeeCost + a.annualDepositFeeCost), `מצבירה ${ils(a.annualBalanceFeeCost)} · מהפקדות ${ils(a.annualDepositFeeCost)}${a.depositFeeMissing ? ' (חלקי)' : ''}`)}
       </div>
@@ -178,6 +181,13 @@
         <div class="disclaimer">תוויות מקור: <span class="src file">קובץ</span> מקובץ המסלקה · <span class="src gov">רשמי</span> רשות שוק ההון · <span class="src user">ידני</span> הוזן על ידך · <span class="src calc">חישוב</span> מנתוני הקובץ · <span class="src rule">כלל</span> לפי סוג המוצר. תשואות עבר אינן מבטיחות תשואות בעתיד.</div></div>`;
   }
 
+  function projNote(prods) {
+    const rs = [...new Set(prods.map((x) => x.projection && x.projection.assumedReturn).filter((v) => v !== null && v !== undefined))];
+    const ages = [...new Set(prods.map((x) => x.projection && x.projection.age).filter(Boolean))];
+    const ageTxt = ages.length === 1 ? ` · גיל ${ages[0]}` : (ages.length > 1 ? ` · גיל פרישה שונה בין היצרנים (${Math.min(...ages)}–${Math.max(...ages)})` : '');
+    return ageTxt + (rs.length === 1 ? ` · תשואה מונחת ${rs[0]}%` : (rs.length > 1 ? ' · הנחות תשואה שונות' : ''));
+  }
+
   function productsTable(prods) {
     const rows = prods.map((x) => {
       const p = S.products.find((q) => q.uid === x.uid);
@@ -189,7 +199,7 @@
         <td>${esc(M.memberLabel(x.member))}</td>
         <td>${t ? esc(M.typeLabel(t.v)) + badge(t.src, t.path) : '<span class="missing">חסר</span>'}</td>
         <td>${fv(M.eff(p, 'producerName'))}</td>
-        <td>${fv(p.accountNumber)}</td>
+        <td>${fv(p.accountNumber)}${x.status ? `<div class="muted small">${esc(x.status)}</div>` : ''}</td>
         <td>${x.tracks.length === 1 ? esc(x.tracks[0].name || '') + (x.tracks[0].gov ? badge('gov', `${x.tracks[0].gov.datasetLabel} · מסלול ${x.tracks[0].gov.fundId}`) : '') : (x.tracks.length ? `${x.tracks.length} מסלולים` : '<span class="missing">חסר</span>')}</td>
         <td class="n">${fv(M.eff(p, 'balance'), ils)}</td>
         <td class="n">${fv(M.eff(p, 'feeBalance'), fee)}</td>
@@ -324,7 +334,18 @@
           <td>${S.docs[f.fileName] ? `<button class="btn small" data-act="structure" data-file="${esc(f.fileName)}">ייצוא מבנה בלבד</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
         <div class="disclaimer">"ייצוא מבנה בלבד" יוצר קובץ עם שמות השדות בלבד - כל ערך אישי (שם, ת"ז, סכומים, תאריכים) מוחלף ב-9/X/א. אפשר לשלוח אותו כדי להתאים את המערכת למבנה הקבצים בלי לחשוף מידע.</div></div>
       <div class="card"><h3>נתונים רשמיים שנמשכו</h3><div class="table-wrap"><table><thead><tr><th>מאגר</th><th class="n">מסלול</th><th>שם</th><th>גוף מנהל</th><th>סיווג</th><th class="n">חודש</th><th class="n">מניות</th><th class="n">חו"ל</th><th class="n">מט"ח</th><th class="n">ד"נ ממוצע</th><th class="n">תשואה 5ש׳</th><th class="n">שארפ</th></tr></thead><tbody>${govRows}</tbody></table></div></div>
+      <div class="card"><h3>הגדרות שנלמדו מתשובותיך</h3>
+        <p class="muted small">משמעות קודים שאינם מאומתים, שקבעת בתשובה לשאלות. נשמר בדפדפן במחשב זה (ללא פרטים אישיים) ומשמש לכל התיקים.</p>
+        ${learnedTable()}</div>
       <h3>נתונים גולמיים מהקבצים</h3>${raw}`;
+  }
+  function learnedTable() {
+    const rows = [];
+    const read = (k) => { try { return JSON.parse(localStorage.getItem('mp.' + k) || '{}'); } catch (e) { return {}; } };
+    Object.entries(read('itraCodeMap')).forEach(([c, v]) => rows.push(['itraCodeMap', c, `קוד סוג יתרה (KOD-SUG-ITRA) ${c}`, v === 'capital' ? 'הוני' : 'קצבתי']));
+    Object.entries(read('typeCodeMap')).forEach(([c, v]) => rows.push(['typeCodeMap', c, `קוד סוג מוצר (SUG-MUTZAR) ${c}`, M.typeLabel(v)]));
+    if (!rows.length) return '<div class="muted small">אין.</div>';
+    return `<table><tbody>${rows.map(([m, c, l, v]) => `<tr><td>${esc(l)}</td><td>${esc(v)}</td><td><button class="btn small" data-act="forget" data-map="${m}" data-code="${esc(c)}">מחיקה</button></td></tr>`).join('')}</tbody></table>`;
   }
 
   // ---------- חיפוש במאגר הרשמי ----------
@@ -383,6 +404,8 @@
         }
         break;
       }
+      case 'setItra': M.setItraCode(el.dataset.code, $('#qk' + i).value); toast(`נשמר: קוד יתרה ${el.dataset.code} = ${$('#qk' + i).value === 'capital' ? 'הוני' : 'קצבתי'} (ניתן לשנות בלשונית מקורות)`); break;
+      case 'forget': { try { const m = JSON.parse(localStorage.getItem('mp.' + el.dataset.map) || '{}'); delete m[el.dataset.code]; localStorage.setItem('mp.' + el.dataset.map, JSON.stringify(m)); } catch (err) { /* ignore */ } break; }
       case 'setMember': M.setOverride(uid, 'member', $('#qm' + i).value); break;
       case 'confirmTrack': S.trackMatch[uid][el.dataset.idx].confirmed = true; break;
       case 'chooseTrack': Object.assign(S.trackMatch[uid][el.dataset.idx], { chosen: el.dataset.key, confirmed: true, status: 'manual' }); break;

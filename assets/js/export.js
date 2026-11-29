@@ -53,14 +53,18 @@
       { h: 'שם תוכנית', k: 'plan', w: 24 }, { h: 'צבירה', k: 'balance', fmt: ILS }, { h: 'מקור צבירה', k: 'balanceSrc' },
       { h: 'ד"נ מצבירה', k: 'feeB', fmt: PCT }, { h: 'מקור', k: 'feeBSrc' }, { h: 'ד"נ מהפקדה', k: 'feeD', fmt: PCT }, { h: 'מקור', k: 'feeDSrc' },
       { h: 'הפקדה חודשית', k: 'dep', fmt: ILS }, { h: 'הוני/קצבתי', k: 'payout' }, { h: 'סכום הוני', k: 'cap', fmt: ILS }, { h: 'סכום קצבתי', k: 'ann', fmt: ILS }, { h: 'מקור הוני/קצבתי', k: 'paySrc' },
+      { h: 'סטטוס', k: 'status' }, { h: 'תשואה נטו (קובץ) %', k: 'ytd', fmt: PCT }, { h: 'ד"נ בפועל בחודש הדיווח ×12', k: 'feeAct', fmt: PCT },
+      { h: 'קצבה חודשית צפויה (יצרן)', k: 'pension', fmt: ILS }, { h: 'גיל פרישה בתחזית', k: 'age' }, { h: 'תשואה מונחת בתחזית %', k: 'assumed', fmt: PCT },
       { h: 'תאריך נכונות', k: 'valueDate' }, { h: 'קובץ מקור', k: 'file', w: 30 }
     ], cur.map((x) => {
       const p = S.products.find((q) => q.uid === x.uid); const t = M.productType(p);
       return {
         member: M.memberLabel(x.member), type: M.typeLabel(x.type), typeSrc: t ? SRC[t.src] : 'חסר', producer: x.producerFull, account: x.account, plan: x.plan,
         balance: x.balance, balanceSrc: src(M.eff(p, 'balance')), feeB: x.feeBalance, feeBSrc: src(M.eff(p, 'feeBalance')), feeD: x.feeDeposit, feeDSrc: src(M.eff(p, 'feeDeposit')),
-        dep: x.monthlyDeposit, payout: x.payout ? payoutLabel(x.payout.kind) : 'לא ידוע', cap: x.payout ? x.payout.capital : null, ann: x.payout ? x.payout.annuity : null,
-        paySrc: x.payout ? SRC[x.payout.src] : 'חסר', valueDate: v(M.eff(p, 'valueDate')), file: p.sourceFile
+        dep: x.monthlyDeposit, payout: x.payout && !x.payout.incomplete ? payoutLabel(x.payout.kind) : 'לא ידוע', cap: x.payout ? x.payout.capital : null, ann: x.payout ? x.payout.annuity : null,
+        paySrc: x.payout && !x.payout.incomplete ? SRC[x.payout.src] : 'חסר', valueDate: v(M.eff(p, 'valueDate')), file: p.sourceFile,
+        status: x.status, ytd: x.ytdReturn, feeAct: p.feeBalanceActualAnnual ?? null,
+        pension: x.monthlyPension, age: x.projection ? x.projection.age : null, assumed: x.projection ? x.projection.assumedReturn : null
       };
     }));
 

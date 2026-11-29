@@ -43,28 +43,70 @@ MP.config = {
       typeCode: ['SUG-MUTZAR']
     },
     client: {
-      idNumber: ['MISPAR-ZIHUY-LAKOACH', 'MISPAR-ZIHUY'],
+      idNumber: ['MISPAR-ZIHUY-LAKOACH'],
       firstName: ['SHEM-PRATI'],
       lastName: ['SHEM-MISHPACHA'],
-      birthDate: ['TAARICH-LEDA']
+      birthDate: ['TAARICH-LEYDA', 'TAARICH-LEDA']
     },
     account: {
       number: ['MISPAR-POLISA-O-HESHBON'],
       planName: ['SHEM-TOCHNIT'],
       status: ['STATUS-POLISA-O-CHESHBON'],
-      joinDate: ['TAARICH-HITZTARFUT-MUTZAR', 'TAARICH-HITZTARFUT-RISHON'],
-      valueDate: ['TAARICH-ERECH-TZVIROT', 'TAARICH-NECHONUT'],
-      totalBalance: ['TOTAL-CHISACHON-MTZBR', 'TOTAL-CHISACHON-MITZTABER'],
-      feeOnBalance: ['SHEUR-DMEI-NIHUL-TZVIRA', 'SHIUR-DMEI-NIHUL-TZVIRA', 'SHEUR-DMEI-NIHUL-MITZVIRA'],
-      feeOnDeposit: ['SHEUR-DMEI-NIHUL-HAFKADA', 'SHIUR-DMEI-NIHUL-HAFKADA', 'SHEUR-DMEI-NIHUL-MEHAFKADA'],
-      monthlyDeposit: ['SCHUM-HAFKADA-CHODSHI', 'SACH-HAFKADA-CHODSHIT', 'TOTAL-HAFKADA-CHODSHIT']
+      joinDate: ['TAARICH-HITZTARFUT-RISHON', 'TAARICH-HITZTARFUT-MUTZAR'],
+      valueDate: ['TAARICH-NECHONUT', 'TAARICH-ERECH-TZVIROT'],
+      ytdReturn: ['SHEUR-TSUA-NETO'],
+      monthlyDeposit: ['SCHUM-HAFKADA-CHODSHI']
+    },
+    // יתרות: BlockItrot > Yitrot (לפי תאריך) > PerutYitrot (שורה לכל רכיב).
+    // סך הצבירה = סכום TOTAL-CHISACHON-MTZBR בשורות של תאריך הערך האחרון.
+    balances: {
+      groupNode: ['Yitrot'],
+      groupDate: ['TAARICH-ERECH-TZVIROT'],
+      rowNode: ['PerutYitrot'],
+      amount: ['TOTAL-CHISACHON-MTZBR'],
+      kindCode: ['KOD-SUG-ITRA']
+    },
+    // KOD-SUG-ITRA -> הוני/קצבתי.
+    // 1 ו-2 אומתו מול קובץ אמיתי: סכומי השורות זהים ל"הון צפוי"/"קצבה" בבלוק YitraLefiGilPrisha.
+    // קודים אחרים (למשל 3) - לא ידועים: המערכת שואלת ושומרת את התשובה במחשב.
+    balanceKindCodes: { '1': 'capital', '2': 'annuity' },
+    // דמי ניהול: MivneDmeiNihul > PerutMivneDmeiNihul, SUG-HOTZAA: 1 = מצבירה, 2 = מהפקדה
+    // (אומת מול דוח המסלקה). חשוב: SHEUR-DMEI-NIHUL-TZVIRA ב-HotzaotBafoalLehodeshDivoach
+    // הוא שיעור חודשי בפועל - משמש רק לבקרה (×12), לא כשיעור השנתי.
+    fees: {
+      structureNode: ['PerutMivneDmeiNihul'],
+      kind: ['SUG-HOTZAA'],
+      rate: ['SHEUR-DMEI-NIHUL'],
+      kindBalance: '1',
+      kindDeposit: '2',
+      trackBalance: ['SHEUR-DMEI-NIHUL-HISACHON'],
+      trackDeposit: ['SHEUR-DMEI-NIHUL-HAFKADA'],
+      monthlyActualNode: ['HotzaotBafoalLehodeshDivoach'],
+      monthlyActualBalance: ['SHEUR-DMEI-NIHUL-TZVIRA']
+    },
+    // תחזית לגיל פרישה (לפי היצרן): Kupa עם SUG-KUPA=1 נושאת קצבה חודשית צפויה
+    projection: {
+      node: ['YitraLefiGilPrisha'],
+      age: ['GIL-PRISHA'],
+      kupaNode: ['Kupa'],
+      kupaType: ['SUG-KUPA'],
+      monthlyPension: ['KITZVAT-HODSHIT-TZFUYA'],
+      assumedReturn: ['ACHUZ-TSUA-BATACHAZIT']
     },
     track: {
       code: ['KOD-MASLUL-HASHKAA'],
       name: ['SHEM-MASLUL-HASHKAA'],
-      balance: ['SCHUM-TZVIRA-BAMASLUL', 'SACH-TZVIRA-BAMASLUL']
-    }
+      balance: ['SCHUM-TZVIRA-BAMASLUL']
+    },
+    // מספר המסלול במאגר הרשמי = 6 הספרות האחרונות של KOD-MASLUL-HASHKAA
+    // (אומת: ...007210 -> גמל-נט 7210, ...000471 -> ביטוח-נט 471). מאומת תמיד גם לפי שם.
+    fundIdDigits: 6
   },
+
+  // קוד SUG-MUTZAR -> סוג מוצר, לפי שמות המוצרים בדוח המסלקה עצמו. קוד שלא כאן - נשאל.
+  typeCodes: { '3': 'gemel', '5': 'pureSavings' },
+  // STATUS-POLISA-O-CHESHBON - רק ערכים שאומתו מול דוח המסלקה
+  statusCodes: { '2': 'לא פעיל' },
 
   // סוגי מוצר שהמערכת מכירה (התווית מוצגת ללקוח)
   productTypes: {
@@ -73,6 +115,7 @@ MP.config = {
     hishtalmut:{ label: 'קרן השתלמות',        dataset: 'gemel' },
     gemelInvest:{ label: 'גמל להשקעה',        dataset: 'gemel' },
     managers:  { label: 'ביטוח מנהלים',       dataset: 'bituach' },
+    pureSavings:{ label: 'פוליסת חיסכון טהור', dataset: 'bituach' },
     savingsPolicy:{ label: 'פוליסת חיסכון',   dataset: 'bituach' },
     other:     { label: 'אחר',                dataset: null }
   },

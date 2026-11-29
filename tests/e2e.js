@@ -25,42 +25,54 @@ function assert(cond, msg) { if (!cond) { throw new Error('FAIL: ' + msg); } con
   await page.fill('#caseName', 'משפחת בדיקה (סינתטי)');
   await page.dispatchEvent('#caseName', 'input');
   await page.setInputFiles('#fileInput', [
-    path.join(root, 'tests/fixtures/SYNTHETIC_client_A.xml'),
-    path.join(root, 'tests/fixtures/SYNTHETIC_client_B.xml')
+    path.join(root, 'tests/fixtures/SYNTHETIC_client_A_KGM.xml'),
+    path.join(root, 'tests/fixtures/SYNTHETIC_family_ING.xml')
   ]);
   await page.waitForFunction(() => /✓|⚠/.test(document.querySelector('#govStatus').textContent), null, { timeout: 90000 });
   console.log('gov:', await page.textContent('#govStatus'));
 
   const st = await page.evaluate(() => {
     const S = MP.state, M = MP.model;
-    const a = M.aggregate(M.currentPositions());
+    const cur = M.currentPositions();
+    const a = M.aggregate(cur);
+    const by = (n) => cur.find((x) => x.account === n);
     return {
-      products: S.products.length, members: Object.keys(S.members).length, total: a.total,
-      stock: a.expo.stockPct, questions: M.questions().map((q) => q.kind + ':' + q.msg),
-      gov: Object.keys(S.gov)
+      products: S.products.length, members: Object.keys(S.members).length, total: a.total, pension: a.monthlyPension,
+      dana: cur.filter((x) => x.member === '000000018').length,
+      fees: { P: by('P-1001').feeBalance, Pd: by('P-1001').feeDeposit, G: by('G-2002').feeBalance, H: by('H-3003').feeBalance },
+      phoenix: by('H-3003').payout, types: cur.map((x) => x.account + ':' + x.type),
+      tracksG: by('G-2002').tracks.map((t) => t.code + '=' + t.balance),
+      questions: M.questions().map((q) => q.kind + ':' + q.msg), gov: Object.keys(S.gov)
     };
   });
   console.log(JSON.stringify(st, null, 1));
-  assert(st.products === 3, '3 מוצרים זוהו');
-  assert(st.members === 2, '2 בני משפחה זוהו');
-  assert(st.total === 420000 + 180000 + 210000, 'סך צבירה = 810,000');
-  assert(st.questions.some((q) => q.includes('99999')), 'מסלול לא קיים מוצג כשאלה');
-  assert(st.questions.some((q) => q.includes('שונה מסכום המסלולים')), 'אי-התאמה בצבירה מסומנת');
-  assert(st.questions.some((q) => q.startsWith('payout')), 'שאלת הוני/קצבתי עבור קופת גמל');
-  assert(st.gov.includes('pensia:1589') && st.gov.includes('gemel:103') && st.gov.includes('gemel:13342'), 'מסלולים קושרו למאגרים הנכונים');
+  assert(st.products === 4, '4 מוצרים זוהו');
+  assert(st.members === 2 && st.dana === 3, '2 בני משפחה; ת"ז מרופדת ל-16 ספרות אוחדה עם ת"ז של 9 ספרות');
+  assert(st.total === 830000, 'סך צבירה = 830,000 (סכום שורות PerutYitrot)');
+  assert(st.fees.P === 0.22 && st.fees.Pd === 1.5 && st.fees.G === 0.65 && st.fees.H === 0.7, 'דמי ניהול שנתיים מ-MivneDmeiNihul (ולא השיעור החודשי)');
+  assert(st.phoenix.capital === 100000 && st.phoenix.annuity === 110000, 'הוני/קצבתי לפי KOD-SUG-ITRA (1=הוני, 2=קצבתי)');
+  assert(st.tracksG.includes('9951=150000') && st.tracksG.includes('999999=30000'), 'מסלולים קובצו לפי קוד; מספר מסלול = 6 ספרות אחרונות');
+  assert(st.pension === 5850, 'קצבה חודשית צפויה = סכום תחזיות היצרנים');
+  assert(st.types.includes('P-1001:pension') && st.types.includes('G-2002:gemel') && st.types.includes('H-3003:pureSavings'), 'סוגי מוצר: רשמי / SUG-MUTZAR');
+  assert(st.questions.some((q) => q.startsWith('itraCode') && q.includes('קוד סוג יתרה 3')), 'קוד יתרה 3 לא מאומת - נשאלת שאלה');
+  assert(st.questions.some((q) => q.includes('999999')), 'מסלול שלא קיים במאגר - נשאלת שאלה');
+  assert(st.questions.some((q) => q.includes('שונה מסכום המסלולים')), 'אי-התאמה בין יתרות למסלולים מסומנת');
+  assert(st.questions.some((q) => q.includes('בפועל בחודש הדיווח')), 'פער בין דמי ניהול בפועל להסכם מסומן');
+  assert(st.questions.some((q) => q.startsWith('number:') && q.includes('הפקדה חודשית')), 'הפקדה חודשית חסרה במוצר פעיל - נשאלת');
+  assert(!st.questions.some((q) => q.includes('C-4004') && q.includes('הפקדה')), 'מוצר לא פעיל - הפקדה 0 ללא שאלה');
+  assert(['pensia:1589', 'gemel:9951', 'bituach:471', 'bituach:4'].every((k) => st.gov.includes(k)), 'כל המסלולים קושרו למאגר הנכון');
 
   // ייצוא "מבנה בלבד" לא מדליף פרטים אישיים
-  const structure = await page.evaluate(() => MP.parser.structureOnly(MP.state.docs['SYNTHETIC_client_A.xml']));
-  assert(!structure.includes('דנה') && !structure.includes('000000018') && !structure.includes('420000'), 'ייצוא מבנה בלבד ללא שם / ת"ז / סכומים');
-  assert(structure.includes('<KOD-MASLUL-HASHKAA>1589</KOD-MASLUL-HASHKAA>'), 'ייצוא מבנה שומר קודי מסלול ציבוריים');
+  const structure = await page.evaluate(() => MP.parser.structureOnly(MP.state.docs['SYNTHETIC_client_A_KGM.xml']));
+  assert(!structure.includes('דנה') && !structure.includes('000000018') && !structure.includes('210000'), 'ייצוא מבנה בלבד ללא שם / ת"ז / סכומים');
+  assert(structure.includes('<KOD-MASLUL-HASHKAA>' + '512065202000000000000000001589'), 'ייצוא מבנה שומר קודי מסלול ציבוריים');
 
-  // תשובה: קופת הגמל - משולב, 100,000 הוני
+  // מענה דרך הממשק: קוד יתרה 3 = הוני
   const gemelUid = await page.evaluate(() => MP.state.products.find((p) => p.accountNumber.v === 'G-2002').uid);
-  await page.evaluate((uid) => {
-    MP.model.setOverride(uid, 'payout', 'mixed'); MP.model.setOverride(uid, 'capitalAmount', 100000);
-    MP.model.setOverride(uid, 'feeDeposit', 0); MP.model.setOverride(uid, 'monthlyDeposit', 0);
-    MP.ui.renderAll();
-  }, gemelUid);
+  const btn = await page.$('button[data-act=setItra]');
+  await btn.click();
+  const after = await page.evaluate(() => { const a = MP.model.aggregate(MP.model.currentPositions()); return { cap: a.capital, unk: a.unknownPayout }; });
+  assert(after.cap === 280000 && after.unk === 0, 'אחרי מענה: 180,000 הוני (גמל) + 100,000 (הפניקס)');
   await page.screenshot({ path: path.join(out, '1-intake.png'), fullPage: true });
 
   await page.click('[data-tab=current]');

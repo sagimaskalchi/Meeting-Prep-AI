@@ -21,13 +21,23 @@
   const govKey = (f) => `${f.dataset}:${f.fundId}`;
 
   // ---------- הגדרות שנלמדו (לא אישיות): מיפוי קוד סוג מוצר ----------
-  function typeCodeMap() {
-    try { return JSON.parse(localStorage.getItem('mp.typeCodeMap') || '{}'); } catch (e) { return {}; }
+  function learned(name) {
+    try { return JSON.parse(localStorage.getItem('mp.' + name) || '{}'); } catch (e) { return {}; }
   }
-  function setTypeCode(code, type) {
-    const m = typeCodeMap(); m[code] = type;
-    try { localStorage.setItem('mp.typeCodeMap', JSON.stringify(m)); } catch (e) { /* ignore */ }
+  function learn(name, code, value) {
+    const m = learned(name); m[code] = value;
+    try { localStorage.setItem('mp.' + name, JSON.stringify(m)); } catch (e) { /* ignore */ }
   }
+  const typeCodeMap = () => learned('typeCodeMap');
+  const setTypeCode = (code, type) => learn('typeCodeMap', code, type);
+  // קוד סוג יתרה (KOD-SUG-ITRA) -> הוני/קצבתי: מובנה (מאומת) + מה שהמשתמש לימד
+  function itraKind(code) {
+    const b = MP.config.xml.balanceKindCodes[code];
+    if (b) return { v: b, src: 'file' };
+    const l = learned('itraCodeMap')[code];
+    return l ? { v: l, src: 'user' } : null;
+  }
+  const setItraCode = (code, kind) => learn('itraCodeMap', code, kind);
 
   // ---------- קליטה ----------
   function addParseResults(results) {
@@ -91,8 +101,8 @@
       const prefDs = known && MP.config.productTypes[known] ? [MP.config.productTypes[known].dataset].filter(Boolean) : null;
       const res = [];
       for (const t of p.tracks) {
-        const code = t.code ? t.code.v : null;
-        if (!code || !/^\d+$/.test(code)) { res.push({ status: 'none', candidates: [], chosen: null, reason: 'אין קוד מסלול מספרי בקובץ' }); continue; }
+        const code = t.fundId ? String(t.fundId.v) : null;
+        if (!code) { res.push({ status: 'none', candidates: [], chosen: null, reason: 'אין קוד מסלול מספרי בקובץ' }); continue; }
         let found = [];
         try { found = await MP.gov.lookup(code, prefDs); if (!found.length && prefDs) found = await MP.gov.lookup(code); }
         catch (e) { res.push({ status: 'error', candidates: [], chosen: null, reason: e.message }); continue; }
@@ -126,7 +136,7 @@
       const ov = S.overrides[p.uid] && S.overrides[p.uid]['trackBalance' + i];
       let b = ov ? ov.v : (t.balance ? t.balance.v : null);
       if (b === null && p.tracks.length === 1 && bal !== null) b = bal;
-      return { name: t.name ? t.name.v : null, code: t.code ? t.code.v : null, balance: b, gov: trackGov(p, i) };
+      return { name: t.name ? t.name.v : null, code: t.fundId ? String(t.fundId.v) : (t.code ? t.code.v : null), balance: b, gov: trackGov(p, i), feeBalance: t.feeBalance ? t.feeBalance.v : null };
     });
     const manual = S.overrides[p.uid] && S.overrides[p.uid].manualTrack;
     if (!list.length && manual && S.gov[manual.v]) {
@@ -139,8 +149,8 @@
   // ---------- סוג מוצר ----------
   function typeFromCode(p) {
     const code = p.typeCode ? p.typeCode.v : null;
-    const m = typeCodeMap();
-    return code && m[code] ? m[code] : null;
+    if (!code) return null;
+    return typeCodeMap()[code] || MP.config.typeCodes[code] || null;
   }
   function productType(p) {
     const o = S.overrides[p.uid] && S.overrides[p.uid].type;
@@ -149,7 +159,7 @@
     effTracks(p).forEach((t) => { if (t.gov) { const ty = MP.gov.typeFromClassification(t.gov.dataset, t.gov.classification); if (ty) govTypes.add(ty); } });
     if (govTypes.size === 1) return { v: [...govTypes][0], src: 'gov', path: 'סיווג הקופה במקור הרשמי' };
     const c = typeFromCode(p);
-    if (c) return { v: c, src: 'user', path: `קוד SUG-MUTZAR=${p.typeCode.v} (מיפוי שהוגדר)` };
+    if (c) return { v: c, src: typeCodeMap()[p.typeCode.v] ? 'user' : 'file', path: `SUG-MUTZAR=${p.typeCode.v}` };
     return null;
   }
   const typeLabel = (t) => (t && MP.config.productTypes[t] ? MP.config.productTypes[t].label : 'לא ידוע');
@@ -166,6 +176,24 @@
       }
       return { kind: o.v, capital: o.v === 'capital' ? bal : 0, annuity: o.v === 'annuity' ? bal : 0, src: 'user' };
     }
+    // מהקובץ: פירוק היתרות לפי KOD-SUG-ITRA
+    const kinds = p.balanceByKind || {};
+    const codes = Object.keys(kinds).filter((c) => Math.abs(kinds[c]) > 0.005);
+    if (codes.length) {
+      let capital = 0, annuity = 0, unknown = 0, userUsed = false;
+      const unknownCodes = [];
+      for (const c of codes) {
+        const k = itraKind(c);
+        if (!k) { unknown += kinds[c]; unknownCodes.push(c); continue; }
+        if (k.src === 'user') userUsed = true;
+        if (k.v === 'capital') capital += kinds[c]; else annuity += kinds[c];
+      }
+      if (!unknownCodes.length) {
+        const kind = capital && annuity ? 'mixed' : (capital ? 'capital' : 'annuity');
+        return { kind, capital, annuity, src: userUsed ? 'user' : 'file', path: `KOD-SUG-ITRA: ${codes.map((c) => c + '=' + Math.round(kinds[c]).toLocaleString('he-IL')).join(', ')}` };
+      }
+      return { kind: 'unknown', capital, annuity, incomplete: true, unknownCodes, unknownAmount: unknown };
+    }
     const t = productType(p);
     const d = t && MP.config.payoutDefaults[t.v];
     if (d) return { kind: d, capital: d === 'capital' ? bal : 0, annuity: d === 'annuity' ? bal : 0, src: 'rule', path: `${typeLabel(t.v)} - ${d === 'capital' ? 'הוני' : 'קצבתי'} לפי סוג המוצר` };
@@ -173,11 +201,11 @@
   }
 
   // ---------- גוף מנהל (לפיזור) ----------
-  const BRANDS = ['מגדל', 'הראל', 'כלל', 'מנורה', 'הפניקס', 'מיטב', 'אלטשולר', 'מור', 'אנליסט', 'ילין', 'אינפיניטי', 'הלמן', 'איילון', 'הכשרה', 'ישיר', 'פסגות', 'אקסלנס', 'מבטחים', 'עמיתים', 'דקלה', 'סלייס', 'פרופיט', 'אומגה', 'הנדסאים', 'גלובל', 'אי.בי.אי', 'מיטב-דש', 'גאמא', 'רום', 'וי.אי.פי', 'יהב'];
+  const BRANDS = ['מגדל', 'הראל', 'כלל', 'מנורה', 'הפניקס', 'מיטב', 'אלטשולר', 'מור', 'אנליסט', 'ילין', 'אינפיניטי', 'הלמן', 'איילון', 'הכשרה', 'ישיר', 'פסגות', 'אקסלנס', 'מבטחים', 'עמיתים', 'דקלה', 'סלייס', 'פרופיט', 'אומגה', 'הנדסאים', 'גלובל', 'אי.בי.אי', 'מיטב-דש', 'גאמא', 'רום', 'וי.אי.פי', 'יהב', 'קו הבריאות'];
   function brandOf(name) {
     if (!name) return null;
     const tokens = name.replace(/["'׳״\(\),]/g, ' ').split(/[\s\-]+/);
-    for (const b of BRANDS) if (tokens.includes(b)) return b;
+    for (const b of BRANDS) if (b.includes(' ') ? name.includes(b) : tokens.includes(b)) return b;
     return name;
   }
   function producerOf(p, tracks) {
@@ -201,7 +229,10 @@
         balance: val(eff(p, 'balance')), balanceSrc: (eff(p, 'balance') || {}).src,
         feeBalance: val(eff(p, 'feeBalance')), feeDeposit: val(eff(p, 'feeDeposit')),
         monthlyDeposit: val(eff(p, 'monthlyDeposit')),
-        payout: payout(p), tracks
+        payout: payout(p), tracks,
+        monthlyPension: p.projection ? p.projection.monthlyPension : null,
+        projection: p.projection || null, status: p.statusLabel || (p.status ? 'קוד ' + p.status.v : null),
+        ytdReturn: p.ytdReturn ? p.ytdReturn.v : null
       };
     });
   }
@@ -256,7 +287,8 @@
 
     let capital = 0, annuity = 0, unknownPayout = 0;
     for (const x of known) {
-      if (!x.payout || x.payout.incomplete) unknownPayout += x.balance;
+      if (!x.payout) unknownPayout += x.balance;
+      else if (x.payout.incomplete) { capital += x.payout.capital || 0; annuity += x.payout.annuity || 0; unknownPayout += x.balance - (x.payout.capital || 0) - (x.payout.annuity || 0); }
       else { capital += x.payout.capital || 0; annuity += x.payout.annuity || 0; }
     }
 
@@ -281,8 +313,10 @@
       else if (x.monthlyDeposit === null || x.monthlyDeposit === undefined || x.feeDeposit === null || x.feeDeposit === undefined) depMissing++;
     }
 
+    let pension = 0, pensionN = 0;
+    for (const x of ps) if (x.monthlyPension) { pension += x.monthlyPension; pensionN++; }
     return {
-      count: ps.length, total, missingBalance,
+      count: ps.length, total, missingBalance, monthlyPension: pensionN ? pension : null,
       byType: group((x) => typeLabel(x.type)),
       byProducer: group((x) => x.producer),
       byMember: group((x) => memberLabel(x.member)),
@@ -308,14 +342,20 @@
       if (!memberOf(p)) push({ kind: 'member', level: 'ask', msg: 'לא נמצאה תעודת זהות בקובץ. לאיזה בן משפחה שייך המוצר?' });
       if (val(eff(p, 'balance')) === null) push({ kind: 'number', field: 'balance', level: 'ask', msg: 'סך הצבירה לא נמצא בקובץ. נא להזין (₪).' });
       if (!productType(p)) push({ kind: 'type', level: 'ask', msg: `סוג המוצר לא זוהה${p.typeCode ? ` (קוד SUG-MUTZAR=${p.typeCode.v})` : ''}. מה סוג המוצר?` });
-      if (!payout(p) || payout(p).incomplete) push({ kind: 'payout', level: 'ask', msg: 'האם הכספים במוצר הוניים, קצבתיים או משולבים?' });
+      const po = payout(p);
+      if (po && po.unknownCodes) {
+        const ev = [];
+        if (p.projection && p.projection.monthlyPension === 0) ev.push('קצבה צפויה בקובץ: 0');
+        if (p.projection && p.projection.monthlyPension > 0) ev.push('קצבה צפויה בקובץ: ₪' + Math.round(p.projection.monthlyPension).toLocaleString('he-IL'));
+        po.unknownCodes.forEach((c) => push({ kind: 'itraCode', code: c, level: 'ask', msg: `יתרה בסך ₪${Math.round(p.balanceByKind[c]).toLocaleString('he-IL')} מסומנת בקובץ בקוד סוג יתרה ${c} (KOD-SUG-ITRA), שמשמעותו לא אומתה. האם זו יתרה הונית או קצבתית?${ev.length ? ' (' + ev.join(' · ') + ')' : ''}` }));
+      } else if (!po || po.incomplete) push({ kind: 'payout', level: 'ask', msg: 'האם הכספים במוצר הוניים, קצבתיים או משולבים?' });
       if (val(eff(p, 'feeBalance')) === null) push({ kind: 'number', field: 'feeBalance', level: 'ask', msg: 'דמי ניהול מצבירה (%) לא נמצאו בקובץ.' });
       if (val(eff(p, 'feeDeposit')) === null) push({ kind: 'number', field: 'feeDeposit', level: 'ask', msg: 'דמי ניהול מהפקדה (%) לא נמצאו בקובץ.' });
       if (val(eff(p, 'monthlyDeposit')) === null) push({ kind: 'number', field: 'monthlyDeposit', level: 'optional', msg: 'הפקדה חודשית (₪) לא נמצאה בקובץ. נדרש רק לחישוב עלות דמי ניהול מהפקדה (0 אם אין הפקדות).' });
       const tm = S.trackMatch[p.uid] || [];
       p.tracks.forEach((t, i) => {
         const m = tm[i];
-        const tn = `${(t.name && t.name.v) || 'מסלול'} (${(t.code && t.code.v) || 'ללא קוד'})`;
+        const tn = `${(t.name && t.name.v) || 'מסלול'} (${t.fundId ? 'מסלול ' + t.fundId.v : 'ללא קוד'})`;
         if (!m) return;
         if (m.status === 'confirm' && !m.confirmed) push({ kind: 'confirmTrack', idx: i, level: 'ask', msg: `נא לאשר התאמה: בקובץ "${tn}" ↔ במקור הרשמי "${S.gov[m.chosen].name}" (${S.gov[m.chosen].datasetLabel}).` });
         else if (m.status === 'ambiguous') push({ kind: 'chooseTrack', idx: i, level: 'ask', msg: `${tn}: נמצא ביותר ממאגר אחד. באיזה מדובר?`, options: m.candidates });
@@ -359,6 +399,6 @@
   MP.model = {
     addParseResults, matchTracks, eff, val, setOverride, memberOf, memberLabel, maskId, effTracks,
     productType, typeLabel, payout, currentPositions, proposedPositions, aggregate, questions,
-    serialize, load, reset, setTypeCode, typeCodeMap, govKey, brandOf
+    serialize, load, reset, setTypeCode, typeCodeMap, setItraCode, itraKind, govKey, brandOf
   };
 })();
