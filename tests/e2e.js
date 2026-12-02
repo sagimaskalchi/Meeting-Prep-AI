@@ -21,7 +21,7 @@ function assert(cond, msg) { if (!cond) { throw new Error('FAIL: ' + msg); } con
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + (process.env.APP ? path.resolve(process.env.APP) : path.join(root, 'index.html')));
   await page.fill('#caseName', 'משפחת בדיקה (סינתטי)');
   await page.dispatchEvent('#caseName', 'input');
   await page.setInputFiles('#fileInput', [

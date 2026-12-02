@@ -63,6 +63,7 @@
   // ---------- רינדור כללי ----------
   function renderAll() {
     $('#caseName').value = S.caseName || '';
+    $('#welcome').classList.toggle('hidden', S.products.length > 0);
     renderFiles(); renderMembers(); renderQuestions();
     renderScopes();
     const active = document.querySelector('.tab.active').id;
