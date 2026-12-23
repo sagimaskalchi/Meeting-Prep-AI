@@ -721,7 +721,9 @@ MP.config = {
     groups.sort((a, b) => String(b.date).localeCompare(String(a.date)));
     if (groups.length) {
       const latest = groups[0];
-      const rows = findAll(latest.el, B.rowNode);
+      // כמה בלוקים יכולים לשאת את אותו תאריך (למשל תתי-חשבונות בפוליסה) – מסכמים את כולם
+      const sameDate = groups.filter((g) => g.date === latest.date);
+      const rows = sameDate.flatMap((g) => findAll(g.el, B.rowNode));
       let sum = 0, any = false;
       for (const r of rows) {
         const amt = numField(pickText(r, B.amount), 'יתרה', issues, [-1e9, 1e10]);
@@ -731,7 +733,9 @@ MP.config = {
         p.balanceByKind[kc] = (p.balanceByKind[kc] || 0) + amt.v;
       }
       if (any) p.balance = { v: round2(sum), src: 'file', path: `סכום ${B.amount[0]} (${rows.length} רכיבים, נכון ל-${fmtDate(latest.date)})` };
-      if (groups.length > 1) issues.push({ level: 'info', msg: `בקובץ ${groups.length} תאריכי יתרה. נלקח העדכני (${fmtDate(latest.date)}).` });
+      const dates = new Set(groups.map((g) => g.date));
+      if (dates.size > 1) issues.push({ level: 'info', msg: `בקובץ ${dates.size} תאריכי יתרה. נלקח העדכני (${fmtDate(latest.date)}).` });
+      if (sameDate.length > 1) issues.push({ level: 'info', msg: `${sameDate.length} בלוקי יתרה באותו תאריך (${fmtDate(latest.date)}) – סוכמו יחד.` });
     }
 
     // ---- מסלולים: מקובצים לפי קוד מסלול (המסלול חוזר לכל רכיב הפרשה) ----
