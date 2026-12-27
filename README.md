@@ -87,3 +87,13 @@ NODE_PATH=$(npm root -g) node tests/e2e.js
 הבדיקה דורשת Playwright וגישה ל-data.gov.il.
 
 > תשואות עבר אינן מבטיחות תשואות בעתיד. המערכת היא כלי עזר להכנת פגישה ואינה מהווה ייעוץ.
+
+## עבודה עם Claude במצב מקומי
+
+הוראות העבודה, הכללים והידע על קבצי המסלקה נמצאים ב-`CLAUDE.md` – שיחה מקומית קוראת אותו אוטומטית.
+
+- קבצי לקוח: רק תחת `real/<לקוח>/` (מוחרג מ-git).
+- תקציר מסלקה: `python3 -I tools/mislaka_dump.py real/<לקוח>/`
+- נתוני משרד האוצר: `python3 -I tools/gov.py get gemel:<id>` · קטלוג גופים ומסלולים: `python3 -I tools/gov.py catalog`
+- דוח פגישה: `python3 report/build.py real/<לקוח>/data.json real/<לקוח>/report.html` ואז `node report/bake.js real/<לקוח>/report.html`
+- דוגמה סינתטית: `report/sample-data.json`. לוגו: לשים את הקובץ ב-`report/logo.png`.
